@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Supreme Court Judgements Search (Elasticsearch)</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background-color: #f4f4f4;
+            margin: 0;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 900px;
+            margin: 0 auto;
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 0 10px rgba(0, 0, 0, 0.1);
+        }
+
+        h1 {
+            text-align: center;
+        }
+
+        form {
+            display: flex;
+            flex-direction: column;
+            margin-bottom: 20px;
+        }
+
+        textarea {
+            width: 100%;
+            height: 150px;
+            padding: 10px;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            resize: vertical;
+        }
+
+        button {
+            padding: 10px 20px;
+            background: #007bff;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            margin-top: 10px;
+            align-self: flex-start;
+        }
+
+        button:hover {
+            background: #0056b3;
+        }
+
+        #results {
+            margin-top: 20px;
+        }
+
+        .result-item {
+            border-bottom: 1px solid #eee;
+            padding: 10px 0;
+        }
+
+        .result-id {
+            font-weight: bold;
+        }
+
+        .result-text {
+            margin-top: 8px;
+            max-height: 300px;
+            overflow-y: auto;
+            white-space: pre-wrap;
+            background: #f9f9f9;
+            border: 1px solid #ddd;
+            padding: 10px;
+            border-radius: 4px;
+            font-size: 14px;
+            color: #333;
+            position: relative;
+        }
+
+        .copy-btn {
+            position: absolute;
+            top: 5px;
+            right: 5px;
+            padding: 5px 10px;
+            font-size: 12px;
+            background: #007bff;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+
+        .copy-btn:hover {
+            background: #0056b3;
+        }
+
+        mark {
+            background-color: white;
+            color: black;
+            font-weight: bold;
+            /* Optional: make it stand out more */
+        }
+    </style>
+</head>
+
+<body>
+    <div class="container">
+        <h1>Search Supreme Court Judgements (Elasticsearch)</h1>
+        <form id="searchForm">
+            <textarea id="query" placeholder="Paste or type your legal memo here..." required></textarea>
+            <button type="submit">Search</button>
+        </form>
+        <div id="results"></div>
+    </div>
+    <script>
+        document.getElementById("searchForm").addEventListener("submit", async (e) => {
+            e.preventDefault();
+            const query = document.getElementById("query").value;
+            const resultsDiv = document.getElementById("results");
+            resultsDiv.innerHTML = "<p>Loading...</p>";
+
+            try {
+                const response = await fetch(`http://127.0.0.1:8001/search_es?query=${encodeURIComponent(query)}`);
+                if (!response.ok) throw new Error("Search failed: " + response.statusText);
+                const data = await response.json();
+
+                resultsDiv.innerHTML = "";
+                if (data.error) {
+                    resultsDiv.innerHTML = `<p class="results-error">Error: ${data.error}</p>`;
+                    return;
+                }
+                if (!Array.isArray(data) || data.length === 0) {
+                    resultsDiv.innerHTML = "<p>No results found.</p>";
+                    return;
+                }
+
+                data.forEach((item) => {
+                    const itemDiv = document.createElement("div");
+                    itemDiv.classList.add("result-item");
+                    itemDiv.innerHTML = `
+                <p class="result-id">ID: ${item.id} | <span style="color:green;">Score: ${item.score}</span></p>
+                <div class="result-text" id="text-${item.id}">
+                    <button class="copy-btn" onclick="copyText('text-${item.id}')">Copy</button>
+                    ${item.all_text}
+                </div>
+            `;
+                    resultsDiv.appendChild(itemDiv);
+                });
+
+            } catch (error) {
+                resultsDiv.innerHTML = `<p class="results-error">Error: ${error.message}</p>`;
+            }
+        });
+
+        async function copyText(elementId) {
+            const element = document.getElementById(elementId);
+            const button = element.querySelector('.copy-btn');
+            let html = element.innerHTML.replace(button.outerHTML, '').trim(); // Remove the button from the copied HTML
+
+            // Replace <mark> with <strong> to preserve bold formatting when pasting
+            html = html.replace(/<mark>/g, '<strong>').replace(/<\/mark>/g, '</strong>');
+
+            const text = element.innerText.replace(/Copy/g, "").trim(); // Fallback plain text
+
+            try {
+                await navigator.clipboard.write([
+                    new ClipboardItem({
+                        'text/html': new Blob([html], { type: 'text/html' }),
+                        'text/plain': new Blob([text], { type: 'text/plain' })
+                    })
+                ]);
+                alert("Text copied to clipboard!");
+            } catch (err) {
+                alert("Failed to copy text: " + err);
+            }
+        }
+    </script>
+</body>
+
+</html>
